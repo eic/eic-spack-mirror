@@ -1,0 +1,21 @@
+From 4a557419e4336a5ee4f7c760e709908a2cf0c8e0 Mon Sep 17 00:00:00 2001
+From: Wouter Deconinck <wdconinc@gmail.com>
+Date: Sat, 12 Dec 2026 09:41:05 -0500
+Subject: [PATCH] fix(SPM.cu): add iostream include for std::cerr
+
+---
+ sysrap/SPM.cu | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/sysrap/SPM.cu b/sysrap/SPM.cu
+index 3f1b631f51dce967f15c180d079d113bb98811b4..e2826ca659c7d60c41a836280b4b85b4a379813e 100644
+--- a/sysrap/SPM.cu
++++ b/sysrap/SPM.cu
+@@ -52,6 +52,7 @@ https://github.com/NVIDIA/thrust/discussions/1616
+ #include "SPM.hh"
+ #include <cassert>
+ #include <fstream>
++#include <iostream>
+ #include <thrust/copy.h>
+ #include <thrust/count.h>
+ #include <thrust/device_ptr.h>
