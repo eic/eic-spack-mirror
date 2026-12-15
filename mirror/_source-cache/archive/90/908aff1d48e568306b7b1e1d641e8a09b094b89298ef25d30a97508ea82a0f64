@@ -1,0 +1,35 @@
+diff --git a/ChangeLog b/ChangeLog
+index cd35d7099fe04595e36fb37737283676505ca8fd..7eabc3fff144bbc2dc2174930a61cce4180d97b5 100644
+--- a/ChangeLog
++++ b/ChangeLog
+@@ -1,3 +1,9 @@
++2026-03-09  Andy Buckley  <andy.buckley@cern.ch>
++
++	* Correct the lhapdf-config help message to use --includedir
++	rather than --incdir, but also add a backward-compatibility
++	ahndling for --incdir if given. Thanks to Mark Sutton.
++
+ 2026-02-19  Andy Buckley  <andy.buckley@cern.ch>
+ 
+ 	* Version 6.5.6 release.
+diff --git a/bin/lhapdf-config.in b/bin/lhapdf-config.in
+index b62a2179ba37cc8f319bea1adb675ee8949485b8..d13b6f1b6601392b26bca31996e3591b0895cabf 100644
+--- a/bin/lhapdf-config.in
++++ b/bin/lhapdf-config.in
+@@ -13,7 +13,7 @@ Options:
+   --help | -h   : show this help message
+ 
+   --prefix              : show the installation prefix (cf. autoconf)
+-  --incdir              : show the path to the LHAPDF C++ header directory
++  --includedir          : show the path to the LHAPDF C++ header directory
+   --libdir              : show the path to the LHAPDF library directory
+   --datadir             : show the path to the LHAPDF data directory
+   --pythonpath|--pydir  : show the path(s) to the directory containing LHAPDF's Python package
+@@ -48,6 +48,7 @@ for opt in "$@"; do
+     --version)      echo "@PACKAGE_VERSION@" && exit 0 ;;
+     --prefix)       show_prefix=1 ;;
+     --includedir)   show_incdir=1 ;;
++    --incdir)       show_incdir=1 ;;  #< TODO: for backward compatibility from 6.5.7, remove eventually
+     --libdir)       show_libdir=1 ;;
+     --datadir)      show_datdir=1 ;;
+     --pythonpath)   show_pypath=1 ;;

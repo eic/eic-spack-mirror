@@ -1,0 +1,59 @@
+diff --git a/ChangeLog b/ChangeLog
+index 7eabc3fff144bbc2dc2174930a61cce4180d97b5..74f4c7e11c61271eafc197959e171ad2f229a5d6 100644
+--- a/ChangeLog
++++ b/ChangeLog
+@@ -1,3 +1,9 @@
++2026-04-03  Mattias Ellert  <mattias.ellert@physics.uu.se>
++
++	* Fix double -I in lhapdf-config --cflags output
++	* Don't put -L/usr/lib and -L/usr/lib64 in build flags
++	* Fix pkg-config --define-variable libdir=/path --libs lhapdf
++
+ 2026-03-09  Andy Buckley  <andy.buckley@cern.ch>
+ 
+ 	* Correct the lhapdf-config help message to use --includedir
+diff --git a/bin/lhapdf-config.in b/bin/lhapdf-config.in
+index d13b6f1b6601392b26bca31996e3591b0895cabf..4b5afcdb9d30c4c34eddfd7a4844cf31893682b1 100644
+--- a/bin/lhapdf-config.in
++++ b/bin/lhapdf-config.in
+@@ -102,7 +102,7 @@ if [ "$show_iflags" -eq 1 ]; then
+   ilhapdf="@includedir@"
+   test -n "$ilhapdf" && OUT="$OUT -I${ilhapdf}"
+   iyamlcpp="@YAML_CPP_CPPFLAGS@"
+-  test -n "$iyamlcpp" && OUT="$OUT -I${iyamlcpp}"
++  test -n "$iyamlcpp" && OUT="$OUT ${iyamlcpp}"
+ fi
+ if [ "$show_Lflags" -eq 1 ]; then
+   llhapdf="@libdir@"
+diff --git a/configure.ac b/configure.ac
+index 7fafae668a60358cc79dcebdd07699014fa47980..d530cd716ee89873a236cccb33d2148afd43dd7e 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -121,8 +121,13 @@ AC_ARG_WITH([yaml-cpp],
+ YAML_CPP_CPPFLAGS=""
+ YAML_CPP_LDFLAGS=""
+ if test "x$yaml_cpp_prefix" != "xno"; then
+-    YAML_CPP_CPPFLAGS="-I$yaml_cpp_prefix/include"
+-    YAML_CPP_LDFLAGS="-L$yaml_cpp_prefix/lib -L$yaml_cpp_prefix/lib64 -lyaml-cpp"
++    if test "x$yaml_cpp_prefix" = "x/usr"; then
++        YAML_CPP_CPPFLAGS=""
++        YAML_CPP_LDFLAGS="-lyaml-cpp"
++    else
++        YAML_CPP_CPPFLAGS="-I$yaml_cpp_prefix/include"
++        YAML_CPP_LDFLAGS="-L$yaml_cpp_prefix/lib -L$yaml_cpp_prefix/lib64 -lyaml-cpp"
++    fi
+     AC_CHECK_LIB([yaml-cpp], [main], ,
+         [AC_MSG_ERROR([yaml-cpp library not found in $yaml_cpp_prefix/lib or $yaml_cpp_prefix/lib64])])
+     AC_CHECK_HEADER([yaml-cpp/yaml.h], ,
+diff --git a/lhapdf.pc.in b/lhapdf.pc.in
+index 964d0aeaa64c581c33b0444c199f92ac4ff2f7c3..1a7d80a7d7b3ec3bf1caa8d21ac4e1d867eb91ba 100644
+--- a/lhapdf.pc.in
++++ b/lhapdf.pc.in
+@@ -8,5 +8,5 @@ Name: lhapdf
+ Description: LHAPDF parton density library
+ URL: https://lhapdf.hepforge.org
+ Version: @VERSION@
+-Libs: -L@libdir@ @YAML_CPP_LDFLAGS@ -lLHAPDF
+-Cflags: -I@includedir@ @YAML_CPP_CPPFLAGS@
++Libs: -L${libdir} @YAML_CPP_LDFLAGS@ -lLHAPDF
++Cflags: -I${includedir} @YAML_CPP_CPPFLAGS@
