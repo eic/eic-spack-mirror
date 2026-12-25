@@ -1,0 +1,158 @@
+From 327de71354b9c6b5e9c792755bcb8a9474ed17c1 Mon Sep 17 00:00:00 2001
+From: Wouter Deconinck <wdconinc@gmail.com>
+Date: Fri, 27 Nov 2026 20:47:33 -0500
+Subject: [PATCH] fix(DDG4HepEm): initialise Geant4 EM process tables when
+ HepEmRegions is set
+
+With a custom tracking manager installed on e-/e+/gamma,
+G4VUserPhysicsList::PreparePhysicsTable/BuildPhysicsTable only forward to
+the tracking manager and skip the processes in the particle's
+G4ProcessManager. With HepEmRegions set, tracks outside the selected
+regions are passed to the standard G4TrackingManager, which then steps with
+uninitialised EM processes and segfaults in
+G4VEmProcess::PostStepGetPhysicalInteractionLength.
+
+When region selection is active, the region-selective wrapper now also
+prepares/builds the regular processes of the particle, in the same way as
+G4VUserPhysicsList does (master: Prepare/BuildPhysicsTable; workers:
+Prepare/BuildWorkerPhysicsTable), before delegating to G4HepEm.
+
+Also document that the HepEm/Geant4 choice is made once per track from its
+starting volume at hand-over; tracks are not handed back when they cross a
+region boundary.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ DDG4/g4hepem/Geant4HepEmTrackingPhysics.cpp | 87 +++++++++++++++++++++
+ 1 file changed, 87 insertions(+)
+
+diff --git a/DDG4/g4hepem/Geant4HepEmTrackingPhysics.cpp b/DDG4/g4hepem/Geant4HepEmTrackingPhysics.cpp
+index 66693952a197e77be20f158827156927d904b24b..6d4cb92f57c857f156c6c8d1b29d60ab5dd17533 100644
+--- a/DDG4/g4hepem/Geant4HepEmTrackingPhysics.cpp
++++ b/DDG4/g4hepem/Geant4HepEmTrackingPhysics.cpp
+@@ -33,6 +33,13 @@
+  * intersection with HepEmRegions; non-overlapping Woodcock regions are ignored
+  * with a warning.
+  *
++ * With HepEmRegions, the choice between HepEm and the standard Geant4 stepping
++ * loop is made once per track, from the volume in which the track starts when it
++ * is handed over for tracking. Tracks are not handed back to the other tracking
++ * when they cross a region boundary, so e.g. an electron starting outside the
++ * HepEm regions keeps standard Geant4 physics (including Cherenkov emission)
++ * when it enters them, and vice versa.
++ *
+  * Usage in a ddsim/npsim steering file:
+  * \code{.py}
+  *   SIM.physics.list = "FTFP_BERT"
+@@ -66,6 +73,8 @@
+ #include <G4EventManager.hh>
+ #include <G4Gamma.hh>
+ #include <G4Positron.hh>
++#include <G4ProcessManager.hh>
++#include <G4ProcessVector.hh>
+ #include <G4RegionStore.hh>
+ #include <G4TrackStatus.hh>
+ #include <G4VUserPhysicsList.hh>
+@@ -90,6 +99,19 @@ namespace dd4hep {
+     namespace {
+ 
+       /// Tracking manager wrapper that applies HepEm only in selected regions.
++      /**
++       * The region decision is made once per track, when Geant4 hands the track
++       * over to this tracking manager, based on the volume in which the track
++       * starts (i.e. its current touchable at hand-over). A track is then tracked
++       * to completion either by G4HepEm or by the standard Geant4 stepping loop;
++       * it is not handed back when it crosses a region boundary. Secondaries are
++       * again handed over individually and decided from their own starting volume.
++       * Tracks without a touchable at hand-over (e.g. primaries) are tracked by Geant4.
++       *
++       * When region selection is active, the regular Geant4 processes of e-/e+/gamma
++       * must also be initialised, since G4VUserPhysicsList skips them for particles
++       * with a custom tracking manager.
++       */
+       class Geant4RegionSelectiveHepEmTrackingManager : public G4VTrackingManager {
+       public:
+         Geant4RegionSelectiveHepEmTrackingManager(bool trackInAllRegions,
+@@ -104,10 +126,16 @@ namespace dd4hep {
+         G4HepEmConfig* GetConfig() { return m_hepEmTrackingManager->GetConfig(); }
+ 
+         void BuildPhysicsTable(const G4ParticleDefinition& part) override {
++          if (!m_trackInAllRegions) {
++            buildGeant4PhysicsTables(part);
++          }
+           m_hepEmTrackingManager->BuildPhysicsTable(part);
+         }
+ 
+         void PreparePhysicsTable(const G4ParticleDefinition& part) override {
++          if (!m_trackInAllRegions) {
++            prepareGeant4PhysicsTables(part);
++          }
+           m_hepEmTrackingManager->PreparePhysicsTable(part);
+         }
+ 
+@@ -124,6 +152,65 @@ namespace dd4hep {
+         }
+ 
+       private:
++        /// Return the process vector of a particle that would be initialised by
++        /// G4VUserPhysicsList, or nullptr if there is nothing to initialise.
++        /// Also returns whether we are on the master (shared tables) or a worker.
++        static G4ProcessVector* geant4ProcessList(const G4ParticleDefinition& part, bool& isMaster) {
++          // Mirror the early returns in G4VUserPhysicsList::Prepare/BuildPhysicsTable(G4ParticleDefinition*)
++          if (part.GetMasterProcessManager() == nullptr || part.IsShortLived()) {
++            return nullptr;
++          }
++          G4ProcessManager* pManager = part.GetProcessManager();
++          if (pManager == nullptr) {
++            return nullptr;
++          }
++          // Master thread is the one in which the process manager and the
++          // master (shadow) process manager are the same.
++          isMaster = (pManager == part.GetMasterProcessManager());
++          return pManager->GetProcessList();
++        }
++
++        /// Prepare the physics tables of the particle's regular Geant4 processes.
++        /**
++         * Because a custom tracking manager is set for this particle,
++         * G4VUserPhysicsList::PreparePhysicsTable(G4ParticleDefinition*) only calls
++         * this tracking manager and skips the processes attached to the particle's
++         * G4ProcessManager. These are needed for tracks that are passed to the
++         * standard Geant4 stepping loop outside the HepEm regions, so we prepare them
++         * here in the same way as G4VUserPhysicsList would.
++         */
++        static void prepareGeant4PhysicsTables(const G4ParticleDefinition& part) {
++          bool isMaster = true;
++          G4ProcessVector* pVector = geant4ProcessList(part, isMaster);
++          if (pVector == nullptr) {
++            return;
++          }
++          for (G4int j = 0; j < (G4int)pVector->size(); ++j) {
++            if (isMaster) {
++              (*pVector)[j]->PreparePhysicsTable(part);
++            } else {
++              (*pVector)[j]->PrepareWorkerPhysicsTable(part);
++            }
++          }
++        }
++
++        /// Build the physics tables of the particle's regular Geant4 processes.
++        /// See prepareGeant4PhysicsTables() for the rationale.
++        static void buildGeant4PhysicsTables(const G4ParticleDefinition& part) {
++          bool isMaster = true;
++          G4ProcessVector* pVector = geant4ProcessList(part, isMaster);
++          if (pVector == nullptr) {
++            return;
++          }
++          for (G4int j = 0; j < (G4int)pVector->size(); ++j) {
++            if (isMaster) {
++              (*pVector)[j]->BuildPhysicsTable(part);
++            } else {
++              (*pVector)[j]->BuildWorkerPhysicsTable(part);
++            }
++          }
++        }
++
+         bool useHepEm(const G4Track* aTrack) const {
+           if (m_trackInAllRegions) {
+             return true;
