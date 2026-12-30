@@ -1,0 +1,31 @@
+From d43ee23bd51bba50a0977001993949ee6b083dd0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 23:18:20 +0000
+Subject: [PATCH] CMake: require version 3.10, install the executable
+
+CMake 4 no longer configures projects that declare
+cmake_minimum_required(VERSION 2.8). Raise the minimum to 3.10 and add
+an install rule for the DEMPgen executable.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019qEz4wcq1zE8JCmtG1zLNr
+---
+ CMakeLists.txt | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3dda2202f489514aec5c4fcab9c5496a60de0912..35dca5f9510e5bb044c0d2f0b9101953fd520371 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-cmake_minimum_required(VERSION 2.8)
++cmake_minimum_required(VERSION 3.10)
+ project(DEMPgen)
+ set (DEMPgen_VERSION_MAJOR 0)
+ set (DEMPgen_VERSION_MINOR 1)
+@@ -27,3 +27,5 @@ message("Mathmore: " ${ROOT_mathmore_FOUND})
+ 
+ add_executable (DEMPgen ${SOURCES})
+ target_link_libraries(DEMPgen ${ROOT_LIBRARIES})
++
++install(TARGETS DEMPgen RUNTIME DESTINATION bin)

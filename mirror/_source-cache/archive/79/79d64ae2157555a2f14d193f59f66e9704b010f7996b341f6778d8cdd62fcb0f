@@ -1,0 +1,27 @@
+From 5ac231cdf28da26e1e0a3b8c301f4f59ab71cce5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 23:18:20 +0000
+Subject: [PATCH] Asymmetry: include <iostream>
+
+src/Asymmetry.cxx uses cout and cerr without including <iostream>.
+With ROOT 6.42 the header is no longer pulled in indirectly and the
+build fails with: error: 'cerr' was not declared in this scope.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019qEz4wcq1zE8JCmtG1zLNr
+---
+ src/Asymmetry.cxx | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/Asymmetry.cxx b/src/Asymmetry.cxx
+index 4b13a7554376098b6b6a62c0352e2a6852b498e4..f8daab95488e3b9cfd42a7767c248f89e60b4ac8 100644
+--- a/src/Asymmetry.cxx
++++ b/src/Asymmetry.cxx
+@@ -4,6 +4,7 @@
+ 
+ #include "Asymmetry.hxx"
+ 
++#include <iostream>
+ #include <string>
+ #include <algorithm>
+ #include <vector>

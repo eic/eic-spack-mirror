@@ -1,0 +1,96 @@
+From f98e6e877c583ed9048b0c0b2bd4449594d3d21d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 23:18:20 +0000
+Subject: [PATCH] Take the output directory from $DEMPGEN_OUTPUT_DIR
+
+Output is written to $DEMPgen/data/output, which fails when DEMPgen is
+installed in a read-only location (e.g. a container or a Spack
+installation). If the environment variable DEMPGEN_OUTPUT_DIR is set,
+write the output there; otherwise the behavior is unchanged. The
+directory is created recursively if it does not exist, also for the
+SoLID module.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019qEz4wcq1zE8JCmtG1zLNr
+---
+ src/eic_evgen/process_routine/DEMP_Reaction.cc | 14 ++++++++------
+ src/main.cxx                                   | 13 ++++++++++++-
+ 2 files changed, 20 insertions(+), 7 deletions(-)
+
+diff --git a/src/eic_evgen/process_routine/DEMP_Reaction.cc b/src/eic_evgen/process_routine/DEMP_Reaction.cc
+index 81823ed104127c1dfb7f3f6bc0380c8e861d4898..ceec029328c3f0fef3e9dfa6417b412e96f3b4fd 100644
+--- a/src/eic_evgen/process_routine/DEMP_Reaction.cc
++++ b/src/eic_evgen/process_routine/DEMP_Reaction.cc
+@@ -3,9 +3,11 @@
+ 
+ #include <sys/stat.h>
+ 
++#include "TSystem.h"
++
+ using namespace std;
+ 
+-extern char* DEMPgen_Path;
++extern std::string DEMPgen_Output_Path;
+ 
+ DEMP_Reaction::DEMP_Reaction(){ 
+ 
+@@ -253,16 +255,16 @@ void DEMP_Reaction::Init(){
+ 	
+   rEjectile_charge = ExtractCharge(rEjectile);
+ 
+-  const char* dir_name = Form("%s/data/output", DEMPgen_Path);
++  const char* dir_name = DEMPgen_Output_Path.c_str();
+   struct stat sb;
+ 
+   if (stat(dir_name, &sb) == 0) {
+-    cout << "data/output file directory found from DEMPgen directory - " << dir_name  << endl;
++    cout << "Output file directory found - " << dir_name  << endl;
+   }
+   else {
+-    cout << "data/output file directory not found from DEMPgen directory - " << dir_name  << endl;
+-    cout << "Making data/output directory!" << endl;
+-    mkdir(dir_name,0777);
++    cout << "Output file directory not found - " << dir_name  << endl;
++    cout << "Making output directory!" << endl;
++    gSystem->mkdir(dir_name, kTRUE);
+   } 
+   
+   sTFile = Form("%s/eic_%s.txt", dir_name, gfile_name.Data());
+diff --git a/src/main.cxx b/src/main.cxx
+index f7f54d162ff20e9a3d08b2b306e4763d6562c5cf..8e9d651fd897f96de73f112e25a2ae9cf53b83c8 100644
+--- a/src/main.cxx
++++ b/src/main.cxx
+@@ -56,6 +56,7 @@ using namespace constants;
+ 
+ TFile * AsymmFile;
+ char* DEMPgen_Path;
++std::string DEMPgen_Output_Path;
+ 
+ Json::Value obj; //Declared here for global access
+ 
+@@ -78,6 +79,15 @@ int main(int argc, char** argv){
+     cerr << "!!!!! ERROR !!!!! Source the setup.sh (or .csh) script and rerun !!!!! ERROR !!!!!" << endl;
+     exit(0);
+   }
++
++  // Output directory: $DEMPGEN_OUTPUT_DIR if set, data/output in the DEMPgen directory otherwise
++  const char* output_dir = getenv("DEMPGEN_OUTPUT_DIR");
++  if (output_dir != nullptr && output_dir[0] != '\0') {
++    DEMPgen_Output_Path = output_dir;
++  }
++  else {
++    DEMPgen_Output_Path = string(DEMPgen_Path) + "/data/output";
++  }
+   
+   // Parsing of config file.
+   //ifstream ifs("../Config.json");
+@@ -210,7 +220,8 @@ int main(int argc, char** argv){
+    
+     int event_status = 0;
+    
+-    file_name = Form("%s/data/output/Solid_DEMP_%s.root", DEMPgen_Path, file_name.Data());
++    gSystem->mkdir(DEMPgen_Output_Path.c_str(), kTRUE);
++    file_name = Form("%s/Solid_DEMP_%s.root", DEMPgen_Output_Path.c_str(), file_name.Data());
+ 
+     TreeBuilder * Output = new TreeBuilder(file_name.Data(), "t1");
+ 
